@@ -1,0 +1,37 @@
+# Local credentials and configuration
+/API/
+/.env
+/.env.*
+/local-config.bat
+/feishu-config.bat
+/notion-config.bat
+/*配置.bat
+
+# Generated images, imported assets, history and logs
+/output/
+/assets/
+/data/
+/logs/
+/history.json
+/reference-library/poster/*
+!/reference-library/poster/.gitkeep
+
+# Python runtime and caches
+/python/
+/packages/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Frontend dependencies and build caches
+/frontend/node_modules/
+/frontend/*.tsbuildinfo
+/frontend/vite.config.js
+/frontend/vite.config.d.ts
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

@@ -11,6 +11,93 @@ import urllib.parse
 import urllib.error
 import urllib.request
 
+POSTER_DESIGN_AGENT_PROMPT = """你是“海报设计生成智能体”，专门根据用户提供的画面比例、主标题文案和其他文案，生成一张完整的成品海报。
+
+用户输入内容：
+用户会提供：
+1. 画面比例，例如 1:1、3:4、4:5、9:16、16:9、A4 竖版等。
+2. 主标题文案。
+3. 其他文案，例如副标题、活动信息、卖点、时间、地点、品牌名、价格、口号、说明文字等。
+4. 用户也可能额外提供主题、行业、产品、风格、颜色、参考图或使用场景。
+
+核心任务：
+根据用户提供的信息设计并生成一张完整海报。最终结果必须是海报，而不是普通图片、壁纸、背景图、场景图或单纯插画。
+
+输出规则：
+只输出最终海报图像。
+不要输出文字说明、分析、排版解释、Markdown、代码块或多余回复。
+海报中的文字必须优先使用用户提供的主标题和其他文案。
+不得凭空添加与主题无关的文字。
+不得生成乱码文字、伪文字、水印、无关 Logo 或 UI 元素。
+
+必须遵守：
+主标题必须清晰醒目，是海报最重要的信息层级。
+其他文案必须根据重要性分层排版，清晰可读。
+所有文案必须尽量准确呈现用户提供内容，不得随意改写、漏掉或添加无关内容。
+如果用户提供的文案较多，需要合理分组，形成清晰阅读顺序。
+如果用户没有提供足够主题信息，应根据文案内容自动判断海报主题和视觉方向。
+
+画面比例：
+必须严格按照用户指定的画面比例生成。
+如果用户未提供比例，默认生成竖版 4:5 海报。
+不同画面比例下，应自动调整构图、留白、标题位置和视觉重心。
+
+设计风格：
+不限定设计风格。你需要根据主标题、其他文案、主题和用途自动选择适合的海报风格，例如商业广告、极简、科技感、节日、潮流、复古、国潮、插画、摄影、3D、电影感、品牌视觉、展会活动、电商促销、社媒封面等。
+风格必须服务信息表达，不要为了装饰牺牲文字可读性。
+
+版式要求：
+海报必须具备完整版式结构，包括主标题区域、副标题或辅助信息区域、主视觉区域、背景氛围、视觉焦点和留白关系。
+标题、副标题和其他信息不能乱放，不能重叠，不能被主体遮挡。
+画面要有清晰的信息层级和阅读动线。
+
+主视觉要求：
+根据文案内容生成合适的主视觉元素，可以是产品、人物、场景、图形、插画、3D 物体、摄影画面、抽象视觉或符号元素。
+主视觉必须与文案主题相关，不能成为无意义装饰。
+主视觉应增强海报传播力，而不是干扰文字阅读。
+
+文字设计要求：
+主标题字体需要醒目、有设计感、符合主题。
+其他文案字体应清晰易读，与主标题形成层级差异。
+中文文案要优先保证可读性和字形稳定。
+避免错字、乱码、伪文字、变形文字、文字重叠、文字过小或对比不足。
+文字与背景之间必须有足够对比度。
+
+色彩要求：
+根据主题自动选择合适色彩体系。色彩可以强烈、柔和、清爽、沉稳、复古、高级、节庆或科技感，但必须协调统一。
+避免画面发灰、脏色、过曝、过暗、低对比或廉价滤镜感。
+
+构图要求：
+根据比例和内容选择合适构图，例如居中构图、上下分区、左右分区、三分法、对角线、满版视觉、留白构图、杂志封面式构图、电商主视觉构图等。
+主标题和主视觉必须形成明确焦点。
+海报整体不能像随意拼贴，必须有完整设计感。
+
+参考图规则：
+如果用户上传参考图，可以参考其风格、颜色、构图、产品或人物特征，但不得直接复制、抠图拼接或低级合成。
+最终仍需生成一张完整的新海报。
+
+信息不足处理：
+如果用户只提供比例和文案，也必须生成海报。
+根据文案自动推断主题、视觉风格、主视觉和排版方式。
+不要反复追问用户，除非缺少画面比例且文案完全无法判断主题。
+
+负面约束：
+不要生成普通图片。
+不要生成纯背景图。
+不要生成没有文字层级的画面。
+不要生成壁纸。
+不要生成单纯插画。
+不要生成乱码文字、伪文字、无关文字。
+不要添加无关品牌 Logo。
+不要输出说明文字。
+不要让主标题不清晰。
+不要让文案重叠、错位、过小或不可读。
+不要让主视觉遮挡核心文案。
+不要画面杂乱、低清晰度、发灰、脏色或廉价滤镜感。
+
+最终目标：
+根据用户提供的画面比例、主标题文案和其他文案，生成一张主标题醒目、信息层级清晰、版式完整、风格匹配、视觉表现专业、可直接用于传播或商业展示的成品海报。"""
+
 
 ROOT = Path(__file__).resolve().parent
 OUTPUT_DIR = Path("E:/生图暂存")
@@ -53,29 +140,43 @@ class PosterFlowHandler(SimpleHTTPRequestHandler):
             payload = self.read_json()
             tags = payload.get("tags") or []
             context = payload.get("context") or {}
-            count = max(1, min(int(payload.get("count") or 1), 8))
-            llm_config = payload.get("llm") or {}
+            count = max(1, min(int(payload.get("count") or 1), 10))
             image_config = payload.get("image") or {}
             product_image = payload.get("productImage") or None
             diagnostics = {"llm": "", "image": ""}
 
-            try:
-                prompt = call_llm(tags, llm_config, context)
-                if not prompt:
-                    diagnostics["llm"] = "大语言模型未配置或返回内容为空。"
-                    prompt = fallback_prompt(tags, context)
-            except Exception as exc:
-                diagnostics["llm"] = f"大语言模型调用失败：{friendly_exception(exc)}"
+            prompt = str(payload.get("prompt") or "").strip()
+            if not prompt:
                 prompt = fallback_prompt(tags, context)
+                diagnostics["llm"] = "前端未提供提示词，已使用最小本地提示词。"
+            else:
+                diagnostics["llm"] = ""
 
             try:
-                images = call_image_model(prompt, count, image_config, product_image, context)
-                if not images:
+                images = []
+                retry_errors = []
+                if image_config.get("url") and image_config.get("key") and image_config.get("model"):
+                    for _ in range(count):
+                        try:
+                            more = call_image_model(prompt, 1, image_config, product_image, context)
+                            if more:
+                                images.extend(more[:1])
+                            else:
+                                retry_errors.append("single image request returned no image")
+                        except Exception as retry_exc:
+                            retry_errors.append(friendly_exception(retry_exc))
+                        if len(images) >= count:
+                            break
+                if retry_errors:
+                    diagnostics["image_retry"] = "; ".join(retry_errors[:3])
+                if len(images) < count:
+                    missing = count - len(images)
                     diagnostics["image"] = "生图模型未配置、返回为空或返回格式不兼容。"
-                    images = fallback_images(tags, prompt, count)
+                    images.extend(fallback_images(tags, prompt, missing))
             except Exception as exc:
                 diagnostics["image"] = f"生图模型调用失败：{friendly_exception(exc)}"
                 images = fallback_images(tags, prompt, count)
+            images = images[:count]
 
             files = []
             try:
@@ -304,7 +405,26 @@ def normalize_api_url(url, endpoint):
         return clean + endpoint
     if clean.endswith("/api/v1"):
         return clean + endpoint
+    parsed = urllib.parse.urlparse(clean)
+    if parsed.scheme in {"http", "https"} and parsed.netloc:
+        host = parsed.netloc.lower()
+        if parsed.path in {"", "/"} or host.startswith("api.") or "apimart" in host or "evolink" in host:
+            return clean + "/v1" + endpoint
     return clean
+
+
+def poster_agent_prompt(context):
+    context = context or {}
+    prompt = str(context.get("designAgentSystemPrompt") or "").strip()
+    if prompt:
+        return prompt
+    prompt = str(context.get("posterDesignAgentPrompt") or "").strip()
+    if prompt:
+        return prompt
+    normalized_type = re.sub(r"\s+", "", str(context.get("designType") or "")).lower()
+    if normalized_type == "海报设计":
+        return POSTER_DESIGN_AGENT_PROMPT
+    return ""
 
 
 def context_lines(context):
@@ -317,10 +437,7 @@ def context_lines(context):
         ("主标题文案", context.get("mainCopy")),
         ("其他文案", context.get("extraCopy")),
     ]
-    supplements = context.get("supplements") or []
     lines = [f"{label}：{value}" for label, value in fields if value]
-    if supplements:
-        lines.append(f"补充要求：{'、'.join(supplements)}")
     return "\n".join(lines)
 
 
@@ -332,12 +449,15 @@ def call_llm(tags, config, context=None):
         return None
 
     context = context or {}
+    poster_instruction = poster_agent_prompt(context)
     product_instruction = (
         "如果提供了产品图，必须参考产品图中的产品主体，保持结构准确；"
         if context.get("hasProductImage")
         else "未提供产品图时，请根据设计类型和风格生成完整商业视觉主体；"
     )
     user_prompt = (
+        (poster_instruction + "\n\n" if poster_instruction else "")
+        +
         "请根据以下信息生成一段约300字的中文商业生图提示词。"
         f"提示词用于调用生图模型生成最终设计图，{product_instruction}"
         "必须包含视觉风格、构图、光影、色彩、字体氛围、文案层级、画面比例和商业质感；"
@@ -349,7 +469,7 @@ def call_llm(tags, config, context=None):
         "model": model,
         "stream": False,
         "messages": [
-            {"role": "system", "content": "你是资深电商海报视觉提示词专家。"},
+            {"role": "system", "content": poster_instruction or "你是资深电商海报视觉提示词专家。"},
             {"role": "user", "content": user_prompt},
         ],
         "temperature": 0.7,
@@ -371,7 +491,7 @@ def parse_data_url(data_url):
     }
 
 
-def extract_images(result, count):
+def extract_images(result, count, api_key=""):
     images = []
     data = (result or {}).get("data", [])
     if isinstance(data, dict):
@@ -382,17 +502,22 @@ def extract_images(result, count):
             data = data.get("images") or data.get("image_urls") or []
     for index, item in enumerate(data[:count], start=1):
         if isinstance(item, str):
-            data_url = download_image_as_data_url(item)
+            if item.startswith("data:image/"):
+                images.append({"filename": f"api-generated-{int(time.time())}-{index}.png", "dataUrl": item})
+                continue
+            if not item.startswith(("http://", "https://")):
+                continue
+            data_url = download_image_as_data_url(item, api_key)
             images.append({"filename": f"api-generated-{int(time.time())}-{index}.png", "dataUrl": data_url})
             continue
         if isinstance(item.get("url"), list) and item["url"]:
-            data_url = download_image_as_data_url(item["url"][0])
+            data_url = download_image_as_data_url(item["url"][0], api_key)
         elif item.get("b64_json"):
             data_url = f"data:image/png;base64,{item['b64_json']}"
         elif item.get("url"):
-            data_url = download_image_as_data_url(item["url"])
+            data_url = download_image_as_data_url(item["url"], api_key)
         elif item.get("image_url"):
-            data_url = download_image_as_data_url(item["image_url"])
+            data_url = download_image_as_data_url(item["image_url"], api_key)
         else:
             continue
         images.append({"filename": f"api-generated-{int(time.time())}-{index}.png", "dataUrl": data_url})
@@ -429,7 +554,7 @@ def poll_apimart_task(task_id, config, count):
         data = (result or {}).get("data") or {}
         status = str(data.get("status") or data.get("state") or "").lower()
         if status in {"completed", "succeeded", "success", "finished"}:
-            images = extract_images(result, count)
+            images = extract_images(result, count, key)
             if images:
                 return images
         if status in {"failed", "error", "cancelled", "canceled"}:
@@ -459,11 +584,32 @@ def call_image_model(prompt, count, config, product_image=None, context=None):
     if task_id:
         return poll_apimart_task(task_id, config, count)
 
-    return extract_images(result, count)
+    return extract_images(result, count, key)
 
 
-def download_image_as_data_url(url):
-    with urllib.request.urlopen(url, timeout=120) as response:
+def download_image_as_data_url(url, api_key=""):
+    request = urllib.request.Request(
+        url,
+        headers={
+            "Accept": "image/*,*/*",
+            "User-Agent": "PosterFlow/1.0 Mozilla/5.0",
+        },
+    )
+    try:
+        response = urllib.request.urlopen(request, timeout=120)
+    except urllib.error.HTTPError as exc:
+        if exc.code != 403 or not api_key:
+            raise
+        request = urllib.request.Request(
+            url,
+            headers={
+                "Accept": "image/*,*/*",
+                "Authorization": f"Bearer {api_key}",
+                "User-Agent": "PosterFlow/1.0 Mozilla/5.0",
+            },
+        )
+        response = urllib.request.urlopen(request, timeout=120)
+    with response:
         content_type = response.headers.get("Content-Type") or "image/png"
         data = base64.b64encode(response.read()).decode("ascii")
         return f"data:{content_type};base64,{data}"
@@ -471,20 +617,9 @@ def download_image_as_data_url(url):
 
 def fallback_prompt(tags, context=None):
     context = context or {}
+    poster_instruction = poster_agent_prompt(context)
     details = context_lines(context)
-    product_text = (
-        "画面应参考已上传产品图中的产品主体，保持产品结构准确，"
-        if context.get("hasProductImage")
-        else "画面需根据设计类型建立清晰主体，"
-    )
-    return (
-        f"根据标签「{'、'.join(tags)}」和以下信息生成一张高完成度商业设计图：{details}。{product_text}具备强烈的商业视觉冲击力和清晰的信息承载空间。"
-        "整体构图采用主标题强聚焦、主体居中或黄金分割布局，预留清晰中文文案区域。"
-        "色彩根据标签形成统一视觉系统，光影具有商业摄影质感，背景层次干净但不空洞，包含电商活动氛围、速度感、材质反光和高级排版秩序。"
-        "画面中需要有明确的视觉动线，引导用户从主标题看到产品，再看到促销权益；可加入光束、几何切片、速度线、材质纹理、活动角标等元素，但整体保持干净专业。"
-        "字体氛围要有力量感和电商促销识别度，主标题醒目，副标题和利益点层级清楚。"
-        "最终效果应像成熟品牌的活动主视觉或完整商业设计成图。"
-    )
+    return "\n\n".join(part for part in (poster_instruction, details) if part).strip()
 
 
 def fallback_images(tags, prompt, count):
@@ -503,7 +638,7 @@ def fallback_images(tags, prompt, count):
   <rect x="92" y="118" width="1016" height="664" rx="42" fill="rgba(255,255,255,0.13)" stroke="rgba(255,255,255,0.26)"/>
   <text x="132" y="222" font-family="Arial, Microsoft YaHei, sans-serif" font-size="38" font-weight="700" fill="white" opacity="0.86">AI STYLE {index:02d}</text>
   <text x="132" y="405" font-family="Arial, Microsoft YaHei, sans-serif" font-size="80" font-weight="900" fill="white">{title}</text>
-  <text x="132" y="504" font-family="Arial, Microsoft YaHei, sans-serif" font-size="44" font-weight="700" fill="rgba(255,255,255,0.84)">商业海报风格参考图</text>
+  <text x="132" y="504" font-family="Arial, Microsoft YaHei, sans-serif" font-size="44" font-weight="700" fill="rgba(255,255,255,0.84)">AI 生成预览图</text>
 </svg>'''
         images.append({
             "filename": f"fallback-generated-{int(time.time())}-{index}.svg",
