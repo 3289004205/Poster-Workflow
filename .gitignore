@@ -13,6 +13,8 @@
 /data/
 /logs/
 /history.json
+/server.log
+/server.err.log
 /reference-library/poster/*
 !/reference-library/poster/.gitkeep
 

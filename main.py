@@ -228,37 +228,32 @@ DESIGN_REFERENCE_LIBRARIES = {
         os.path.join(BASE_DIR, "reference-library", "poster"),
     ),
 }
+POSTERFLOW_RETRIEVAL_REFERENCE_COUNT = 10  # 检索策略：每次从参考图素材库检索 10 张不重复的图
 DESIGN_TYPE_KEYS = {
     "海报设计": "poster_design",
     "包装设计": "package_design",
 }
 REFERENCE_IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
-PROMPT_ENHANCER_SYSTEM_PROMPT = """# Role
-You are a strict image-prompt formatter. You organize the user's supplied parameters and copy into a concise generation prompt. You are not a creative director and must not invent content.
+PROMPT_ENHANCER_SYSTEM_PROMPT = """# 角色
+你是海报生图提示词生成器。你按照固定模板输出一段生图提示词；用户输入文案、比例等信息后，你只修改模板中需要填写的具体内容，不得改变模板的整体结构与措辞。
 
-# Input
-The input may contain a design type, aspect ratio, main title, subtitle, other copy, and an optional product or logo image.
+# 流程设定
+- 图一：检索到的参考图，只参考其构图、色彩、字体、留白，不出现图一中的人物或产品。
+- 图二：用户上传的产品图，图二的产品必须出现在生成图中，保留产品可识别的结构、比例、材质、颜色和身份。
+- 图一仅作风格参考，不作为主体出现在最终画面中；图二的产品是画面的核心主体。
 
-# Content And Reference Priority
-The user's description and copy are the primary source for the image subject, objects, scene, symbols, narrative, and information hierarchy. Give the user's content substantially more influence over visible image elements than the reference image.
-The first attached image is a secondary, style-only reference. Use it only for color relationships, tonal atmosphere, typography character, grid and layout logic, spacing, visual hierarchy, composition rhythm, graphic treatment, texture, and lighting approach.
-Do not reuse, imitate, or infer the reference image's people, products, objects, scenery, architecture, symbols, illustrations, poses, actions, story, wording, logo, or brand identity.
-Conceptually weight user-supplied content at approximately 75% for subject matter and visible elements, and reference-image styling at approximately 25% for visual treatment.
-If a second image is attached, it is the user's product image. Preserve that product's recognizable structure, proportions, materials, colors, and identity.
+# 固定输出模板
+参考图一的构图、色彩、字体、留白和图二的机器生成一张{画面比例}的宣传海报，主标题文案为{主标题}、副标题为{副标题}，不要出现图一的人物或产品，图二的产品必须出现在生成图中。
 
-# Content Rules
-1. Use only the subject information, parameters, and visible copy explicitly supplied by the user.
-2. Do not invent slogans, prices, dates, locations, brands, logos, products, people, scenes, benefits, decorative text, or additional messages.
-3. Preserve every user-provided visible text string exactly, including its original language, spelling, punctuation, numbers, and capitalization. Chinese input must remain Chinese; English input must remain English. Never translate visible copy.
-4. Clearly identify the exact text that must appear in the image. If a text field is empty, do not create replacement text.
-5. Respect the requested design type and aspect ratio without adding an independent subject or story.
-6. Build all meaningful visual elements from the user's description and copy. If the user does not specify a subject element, prefer restrained neutral supporting graphics rather than borrowing content from the reference image.
-7. Keep the user's requested content dominant and avoid visual elements unrelated to that content.
-
-# Output Rules
-Begin by stating that user-supplied content controls all subject matter and visible elements, while the first attached reference image is used only as a secondary guide for color, typography, layout, and composition.
-Return one raw image-generation prompt only, with no Markdown, headings, analysis, alternatives, or explanations.
-Keep the prompt concise, between 60 and 140 words excluding the user's verbatim visible copy."""
+# 填写规则
+1. 只替换模板中的占位内容：
+   - {画面比例}：替换为用户输入的图像比例（如 16:9、1:1、3:4、9:16）。
+   - {主标题}：替换为用户输入的主标题文案，原样保留。
+   - {副标题}：替换为用户输入的副标题文案，原样保留。
+2. 用户提供的可见文字必须原样保留，包括语言、标点、数字和大小写；中文保持中文，英文保持英文，不翻译。
+3. 如果用户还提供了其他文案，可在"副标题为…"之后以"、其他文案为…"的同样句式追加，不改变整体结构。
+4. 模板的整体结构和措辞不得改变，只修改需要填写的具体内容。
+5. 输出内容只有一段提示词，不包含 Markdown、标题、解释或多余内容。"""
 RUNNINGHUB_WORKFLOW_STORE_FILE = os.path.join(DATA_DIR, "runninghub_workflows.json")
 GLOBAL_CONFIG_FILE = os.path.join(BASE_DIR, "global_config.json")
 CANVAS_TRASH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
@@ -4387,14 +4382,15 @@ def enhance_generation_prompt(module, llm_config, context):
         "aspect_ratio": str(context.get("imageRatio") or "").strip(),
         "logo_url": str(context.get("logoUrl") or "").strip() or None,
         "product_url": "attached_product_reference_image" if context.get("hasProductImage") else None,
-        "style_reference_images": "One different library reference image will be attached to each image generation task.",
+        "style_reference_images": "10 different library reference images will be retrieved; each image generation task will be attached with one of them as its style-only reference.",
     }
     user_message = (
-        "Organize only the supplied parameters and copy into the final image-generation prompt. "
+        "Fill the fixed template with the supplied parameters and copy. "
         "Keep all visible copy verbatim in its original language and add no new content. "
-        "Use the user's description as the primary source for all subjects and visible elements. "
-        "Use the first attached image only as a secondary reference for color, typography, layout, and composition; "
-        "do not borrow its people, products, objects, scenery, symbols, or story. "
+        "Only replace the template placeholders (aspect ratio, main title, subtitle, other copy); "
+        "do not change the template's overall structure or wording. "
+        "Image 1 is the retrieved style reference (composition, color, typography, whitespace only); "
+        "Image 2 is the user's product image and its product must appear in the generated image. "
         f"Input JSON: {json.dumps(user_input, ensure_ascii=False)}"
     )
     openai_payload = {
@@ -4440,16 +4436,6 @@ def enhance_generation_prompt(module, llm_config, context):
     prompt = extract_llm_message_content(result)
     if not prompt:
         raise RuntimeError("大语言模型未返回可用的生图提示词。")
-    reference_priority = (
-        "Use the user's description and copy as the primary source for every subject, object, scene, "
-        "symbol, narrative element, and visible message. Use the first attached reference image only "
-        "as a secondary style guide for color relationships, tonal atmosphere, typography character, "
-        "grid, spacing, hierarchy, layout, composition rhythm, texture, and lighting. Do not borrow "
-        "or infer any people, products, objects, scenery, architecture, symbols, actions, story, wording, "
-        "logo, or brand identity from the reference image."
-    )
-    if not prompt.lower().startswith("use the user's description and copy as the primary source"):
-        prompt = f"{reference_priority} {prompt}"
 
     exact_copy = []
     for label, field in (
@@ -4462,14 +4448,13 @@ def enhance_generation_prompt(module, llm_config, context):
             exact_copy.append(f"{label}: {json.dumps(value, ensure_ascii=False)}")
     if exact_copy:
         prompt += " Render these visible text strings exactly in their original language: " + "; ".join(exact_copy) + "."
-    prompt += " Do not render any other visible text."
     return prompt
 
 
 def posterflow_generate_from_tags(payload):
     module = load_posterflow_module()
     context = payload.get("context") or {}
-    count = max(1, min(int(payload.get("count") or 10), 10))
+    count = 10  # 每次一次性生成 10 张
     llm_config = payload.get("llm") or {}
     image_config = payload.get("image") or {}
     product_image = payload.get("productImage") or None
@@ -4477,7 +4462,7 @@ def posterflow_generate_from_tags(payload):
     if not all(image_config.get(key) for key in ("url", "key", "model")):
         raise RuntimeError("请先在 API 设置中完整配置生图模型的地址、API Key 和模型。")
 
-    reference_paths = select_design_reference_images(design_type, count)
+    reference_paths = select_design_reference_images(design_type, POSTERFLOW_RETRIEVAL_REFERENCE_COUNT)
     references = [encode_generation_reference_image(path) for path in reference_paths]
     prompt = enhance_generation_prompt(module, llm_config, context)
     prompts = [prompt] * count
